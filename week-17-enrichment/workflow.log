@@ -1,0 +1,2000 @@
+mkdir -p fasta/
+# Downloading reference genome
+for acc in CP068791.1 CP068792.1 CP068793.1 CP068794.1; do \
+	curl -fsSL --http1.1 \
+		"https://www.ncbi.nlm.nih.gov/sviewer/viewer.fcgi?id=${acc}&db=nuccore&report=fasta&retmode=text"; \
+done > fasta/R1_13939O.fa
+test -s fasta/R1_13939O.fa
+test "$(grep -c '^>' fasta/R1_13939O.fa)" -eq 4
+seqkit stats fasta/R1_13939O.fa
+file                format  type  num_seqs    sum_len  min_len    avg_len    max_len
+fasta/R1_13939O.fa  FASTA   DNA          4  3,279,219   45,508  819,804.8  2,644,251
+samtools faidx fasta/R1_13939O.fa
+mkdir -p gff/
+# Downloading original GenBank annotation
+for acc in CP068791.1 CP068792.1 CP068793.1 CP068794.1; do \
+	curl -fsSL --http1.1 \
+		"https://www.ncbi.nlm.nih.gov/sviewer/viewer.fcgi?id=${acc}&db=nuccore&report=genbank&retmode=text"; \
+done > gff/R1_13939O.gb
+test "$(grep -c '^LOCUS' gff/R1_13939O.gb)" -eq 4
+test "$(grep -c '^//$' gff/R1_13939O.gb)" -eq 4
+mkdir -p gff/
+# Generating original GFF3 annotation
+genbank_to \
+	-g gff/R1_13939O.gb \
+	--gff3 gff/R1_13939O.raw.gff3
+awk '/^##FASTA/ {exit} {print}' \
+	gff/R1_13939O.raw.gff3 > \
+	gff/R1_13939O.features.gff3
+awk '/^#/' \
+	gff/R1_13939O.features.gff3 > \
+	gff/R1_13939O.header
+awk '!/^#/ && NF' \
+	gff/R1_13939O.features.gff3 | \
+	sort -k1,1 -k4,4n > \
+	gff/R1_13939O.sorted.gff3
+cat \
+	gff/R1_13939O.header \
+	gff/R1_13939O.sorted.gff3 > \
+	gff/R1_13939O.gff3
+rm -f \
+	gff/R1_13939O.raw.gff3 \
+	gff/R1_13939O.features.gff3 \
+	gff/R1_13939O.header \
+	gff/R1_13939O.sorted.gff3
+test -s gff/R1_13939O.gff3
+bgzip -c gff/R1_13939O.gff3 > gff/R1_13939O.gff3.gz
+tabix -f -p gff gff/R1_13939O.gff3.gz
+# Generating SAF annotation
+awk -F '\t' 'BEGIN { \
+	OFS="\t"; \
+	print "GeneID","Chr","Start","End","Strand" \
+} \
+$3 == "gene" { \
+	n = split($9, attrs, ";"); \
+	tag = ""; \
+	for (i = 1; i <= n; i++) { \
+		if (attrs[i] ~ /^locus_tag=/) { \
+			sub(/^locus_tag=/, "", attrs[i]); \
+			tag = attrs[i]; \
+		} \
+	} \
+	if (tag != "") \
+		print tag, $1, $4, $5, $7 \
+}' gff/R1_13939O.gff3 > gff/R1_13939O.saf
+test -s gff/R1_13939O.saf
+# Reference genome prepared
+-rw-rw-r-- 1 user user 3.2M Dec 14 01:27 fasta/R1_13939O.fa
+-rw-rw-r-- 1 user user  124 Dec 14 01:27 fasta/R1_13939O.fa.fai
+-rw-rw-r-- 1 user user 1.9M Dec 14 01:27 gff/R1_13939O.gff3
+-rw-rw-r-- 1 user user 116K Dec 14 01:27 gff/R1_13939O.saf
+mkdir -p hisat2
+# Building HISAT2 index
+hisat2-build \
+	fasta/R1_13939O.fa \
+	hisat2/R1_13939O
+Settings:
+  Output files: "hisat2/R1_13939O.*.ht2"
+  Line rate: 6 (line is 64 bytes)
+  Lines per side: 1 (side is 64 bytes)
+  Offset rate: 4 (one in 16)
+  FTable chars: 10
+  Strings: unpacked
+  Local offset rate: 3 (one in 8)
+  Local fTable chars: 6
+  Local sequence length: 57344
+  Local sequence overlap between two consecutive indexes: 1024
+  Endianness: little
+  Actual local endianness: little
+  Sanity checking: disabled
+  Assertions: disabled
+  Random seed: 0
+  Sizeofs: void*:8, int:4, long:8, size_t:8
+Input files DNA, FASTA:
+  fasta/R1_13939O.fa
+Reading reference sizes
+  Time reading reference sizes: 00:00:00
+Calculating joined length
+Writing header
+Reserving space for joined string
+Joining reference sequences
+  Time to join reference sequences: 00:00:01
+  Time to read SNPs and splice sites: 00:00:00
+Using parameters --bmax 614853 --dcv 1024
+  Doing ahead-of-time memory usage test
+  Passed!  Constructing with these parameters: --bmax 614853 --dcv 1024
+Constructing suffix-array element generator
+Building DifferenceCoverSample
+  Building sPrime
+  Building sPrimeOrder
+  V-Sorting samples
+  V-Sorting samples time: 00:00:00
+  Allocating rank array
+  Ranking v-sort output
+  Ranking v-sort output time: 00:00:00
+  Invoking Larsson-Sadakane on ranks
+  Invoking Larsson-Sadakane on ranks time: 00:00:00
+  Sanity-checking and returning
+Building samples
+Reserving space for 12 sample suffixes
+Generating random suffixes
+QSorting 12 sample offsets, eliminating duplicates
+QSorting sample offsets, eliminating duplicates time: 00:00:00
+Multikey QSorting 12 samples
+  (Using difference cover)
+  Multikey QSorting samples time: 00:00:00
+Calculating bucket sizes
+Splitting and merging
+  Splitting and merging time: 00:00:00
+Split 1, merged 7; iterating...
+Splitting and merging
+  Splitting and merging time: 00:00:00
+Split 1, merged 0; iterating...
+Splitting and merging
+  Splitting and merging time: 00:00:00
+Split 1, merged 1; iterating...
+Splitting and merging
+  Splitting and merging time: 00:00:00
+Avg bucket size: 468459 (target: 614852)
+Converting suffix-array elements to index image
+Allocating ftab, absorbFtab
+Entering GFM loop
+Getting block 1 of 7
+  Reserving size (614853) for bucket 1
+  Calculating Z arrays for bucket 1
+  Entering block accumulator loop for bucket 1:
+  bucket 1: 10%
+  bucket 1: 20%
+  bucket 1: 30%
+  bucket 1: 40%
+  bucket 1: 50%
+  bucket 1: 60%
+  bucket 1: 70%
+  bucket 1: 80%
+  bucket 1: 90%
+  bucket 1: 100%
+  Sorting block of length 459831 for bucket 1
+  (Using difference cover)
+  Sorting block time: 00:00:00
+Returning block of 459832 for bucket 1
+Getting block 2 of 7
+  Reserving size (614853) for bucket 2
+  Calculating Z arrays for bucket 2
+  Entering block accumulator loop for bucket 2:
+  bucket 2: 10%
+  bucket 2: 20%
+  bucket 2: 30%
+  bucket 2: 40%
+  bucket 2: 50%
+  bucket 2: 60%
+  bucket 2: 70%
+  bucket 2: 80%
+  bucket 2: 90%
+  bucket 2: 100%
+  Sorting block of length 561965 for bucket 2
+  (Using difference cover)
+  Sorting block time: 00:00:00
+Returning block of 561966 for bucket 2
+Getting block 3 of 7
+  Reserving size (614853) for bucket 3
+  Calculating Z arrays for bucket 3
+  Entering block accumulator loop for bucket 3:
+  bucket 3: 10%
+  bucket 3: 20%
+  bucket 3: 30%
+  bucket 3: 40%
+  bucket 3: 50%
+  bucket 3: 60%
+  bucket 3: 70%
+  bucket 3: 80%
+  bucket 3: 90%
+  bucket 3: 100%
+  Sorting block of length 425542 for bucket 3
+  (Using difference cover)
+  Sorting block time: 00:00:00
+Returning block of 425543 for bucket 3
+Getting block 4 of 7
+  Reserving size (614853) for bucket 4
+  Calculating Z arrays for bucket 4
+  Entering block accumulator loop for bucket 4:
+  bucket 4: 10%
+  bucket 4: 20%
+  bucket 4: 30%
+  bucket 4: 40%
+  bucket 4: 50%
+  bucket 4: 60%
+  bucket 4: 70%
+  bucket 4: 80%
+  bucket 4: 90%
+  bucket 4: 100%
+  Sorting block of length 581181 for bucket 4
+  (Using difference cover)
+  Sorting block time: 00:00:00
+Returning block of 581182 for bucket 4
+Getting block 5 of 7
+  Reserving size (614853) for bucket 5
+  Calculating Z arrays for bucket 5
+  Entering block accumulator loop for bucket 5:
+  bucket 5: 10%
+  bucket 5: 20%
+  bucket 5: 30%
+  bucket 5: 40%
+  bucket 5: 50%
+  bucket 5: 60%
+  bucket 5: 70%
+  bucket 5: 80%
+  bucket 5: 90%
+  bucket 5: 100%
+  Sorting block of length 614713 for bucket 5
+  (Using difference cover)
+  Sorting block time: 00:00:00
+Returning block of 614714 for bucket 5
+Getting block 6 of 7
+  Reserving size (614853) for bucket 6
+  Calculating Z arrays for bucket 6
+  Entering block accumulator loop for bucket 6:
+  bucket 6: 10%
+  bucket 6: 20%
+  bucket 6: 30%
+  bucket 6: 40%
+  bucket 6: 50%
+  bucket 6: 60%
+  bucket 6: 70%
+  bucket 6: 80%
+  bucket 6: 90%
+  bucket 6: 100%
+  Sorting block of length 33697 for bucket 6
+  (Using difference cover)
+  Sorting block time: 00:00:00
+Returning block of 33698 for bucket 6
+Getting block 7 of 7
+  Reserving size (614853) for bucket 7
+  Calculating Z arrays for bucket 7
+  Entering block accumulator loop for bucket 7:
+  bucket 7: 10%
+  bucket 7: 20%
+  bucket 7: 30%
+  bucket 7: 40%
+  bucket 7: 50%
+  bucket 7: 60%
+  bucket 7: 70%
+  bucket 7: 80%
+  bucket 7: 90%
+  bucket 7: 100%
+  Sorting block of length 602284 for bucket 7
+  (Using difference cover)
+  Sorting block time: 00:00:00
+Returning block of 602285 for bucket 7
+Exited GFM loop
+fchr[A]: 0
+fchr[C]: 547663
+fchr[G]: 1641954
+fchr[T]: 2733857
+fchr[$]: 3279219
+Exiting GFM::buildToDisk()
+Returning from initFromVector
+Wrote 5288074 bytes to primary GFM file: hisat2/R1_13939O.1.ht2
+Wrote 819812 bytes to secondary GFM file: hisat2/R1_13939O.2.ht2
+Re-opening _in1 and _in2 as input streams
+Returning from GFM constructor
+Returning from initFromVector
+Wrote 1452861 bytes to primary GFM file: hisat2/R1_13939O.5.ht2
+Wrote 834262 bytes to secondary GFM file: hisat2/R1_13939O.6.ht2
+Re-opening _in5 and _in5 as input streams
+Returning from HGFM constructor
+Headers:
+    len: 3279219
+    gbwtLen: 3279220
+    nodes: 3279220
+    sz: 819805
+    gbwtSz: 819806
+    lineRate: 6
+    offRate: 4
+    offMask: 0xfffffff0
+    ftabChars: 10
+    eftabLen: 0
+    eftabSz: 0
+    ftabLen: 1048577
+    ftabSz: 4194308
+    offsLen: 204952
+    offsSz: 819808
+    lineSz: 64
+    sideSz: 64
+    sideGbwtSz: 48
+    sideGbwtLen: 192
+    numSides: 17080
+    numLines: 17080
+    gbwtTotLen: 1093120
+    gbwtTotSz: 1093120
+    reverse: 0
+    linearFM: Yes
+Total time for call to driver() for forward index: 00:00:02
+# HISAT2 index prepared
+# Processing all experimental samples
+test "6" -eq "6"
+make -j2 samples
+make[1]: Entering directory '/home/user/Documents/bioinfo/assign-17-enrichment'
+mkdir -p fastq
+mkdir -p fastq
+# Downloading sequencing data: SRR14698443
+fastq-dump \
+	-X 1000000 \
+	--split-files \
+	-O fastq \
+	SRR14698443
+# Downloading sequencing data: SRR14698444
+fastq-dump \
+	-X 1000000 \
+	--split-files \
+	-O fastq \
+	SRR14698444
+Read 1000000 spots for SRR14698443
+Written 1000000 spots for SRR14698443
+test -s fastq/SRR14698443_1.fastq
+test -s fastq/SRR14698443_2.fastq
+seqkit stats fastq/SRR14698443_1.fastq fastq/SRR14698443_2.fastq
+Read 1000000 spots for SRR14698444
+Written 1000000 spots for SRR14698444
+processed files:  1 / 2 [==>---] ETA: 0s
+[1A[Jprocessed files:  2 / 2 [======] ETA: 0s
+[1A[Jprocessed files:  2 / 2 [] ETA: 0s. done
+[1A[Jprocessed files:  2 / 2 [] ETA: 0s. done
+file                       format  type   num_seqs     sum_len  min_len  avg_len  max_len
+fastq/SRR14698443_1.fastq  FASTQ   DNA   1,000,000  50,210,993       10     50.2       51
+fastq/SRR14698443_2.fastq  FASTQ   DNA   1,000,000  34,412,849       10     34.4       35
+mkdir -p fastq
+test -s fastq/SRR14698444_1.fastq
+test -s fastq/SRR14698444_2.fastq
+seqkit stats fastq/SRR14698444_1.fastq fastq/SRR14698444_2.fastq
+# Downloading sequencing data: SRR14698445
+fastq-dump \
+	-X 1000000 \
+	--split-files \
+	-O fastq \
+	SRR14698445
+processed files:  2 / 2 [======] ETA: 0s
+[1A[Jprocessed files:  2 / 2 [] ETA: 0s. done
+[1A[Jprocessed files:  2 / 2 [] ETA: 0s. done
+file                       format  type   num_seqs     sum_len  min_len  avg_len  max_len
+fastq/SRR14698444_1.fastq  FASTQ   DNA   1,000,000  50,385,079       10     50.4       51
+fastq/SRR14698444_2.fastq  FASTQ   DNA   1,000,000  34,456,656       10     34.5       35
+mkdir -p fastq
+# Downloading sequencing data: SRR14698461
+fastq-dump \
+	-X 1000000 \
+	--split-files \
+	-O fastq \
+	SRR14698461
+Read 1000000 spots for SRR14698445
+Written 1000000 spots for SRR14698445
+test -s fastq/SRR14698445_1.fastq
+test -s fastq/SRR14698445_2.fastq
+seqkit stats fastq/SRR14698445_1.fastq fastq/SRR14698445_2.fastq
+processed files:  0 / 2 [------] ETA: 0s
+[1A[Jprocessed files:  2 / 2 [======] ETA: 0s
+[1A[Jprocessed files:  2 / 2 [] ETA: 0s. done
+[1A[Jprocessed files:  2 / 2 [] ETA: 0s. done
+file                       format  type   num_seqs     sum_len  min_len  avg_len  max_len
+fastq/SRR14698445_1.fastq  FASTQ   DNA   1,000,000  50,458,627       10     50.5       51
+fastq/SRR14698445_2.fastq  FASTQ   DNA   1,000,000  34,487,492       10     34.5       35
+mkdir -p fastq
+# Downloading sequencing data: SRR14698462
+fastq-dump \
+	-X 1000000 \
+	--split-files \
+	-O fastq \
+	SRR14698462
+Read 1000000 spots for SRR14698461
+Written 1000000 spots for SRR14698461
+test -s fastq/SRR14698461_1.fastq
+test -s fastq/SRR14698461_2.fastq
+seqkit stats fastq/SRR14698461_1.fastq fastq/SRR14698461_2.fastq
+processed files:  0 / 2 [------] ETA: 0s
+[1A[Jprocessed files:  2 / 2 [======] ETA: 0s
+[1A[Jprocessed files:  2 / 2 [] ETA: 0s. done
+[1A[Jprocessed files:  2 / 2 [] ETA: 0s. done
+file                       format  type   num_seqs     sum_len  min_len  avg_len  max_len
+fastq/SRR14698461_1.fastq  FASTQ   DNA   1,000,000  50,385,635       10     50.4       51
+fastq/SRR14698461_2.fastq  FASTQ   DNA   1,000,000  34,483,517       10     34.5       35
+mkdir -p fastq
+# Downloading sequencing data: SRR14698463
+fastq-dump \
+	-X 1000000 \
+	--split-files \
+	-O fastq \
+	SRR14698463
+Read 1000000 spots for SRR14698462
+Written 1000000 spots for SRR14698462
+test -s fastq/SRR14698462_1.fastq
+test -s fastq/SRR14698462_2.fastq
+seqkit stats fastq/SRR14698462_1.fastq fastq/SRR14698462_2.fastq
+processed files:  0 / 2 [------] ETA: 0s
+[1A[Jprocessed files:  2 / 2 [======] ETA: 0s
+[1A[Jprocessed files:  2 / 2 [] ETA: 0s. done
+[1A[Jprocessed files:  2 / 2 [] ETA: 0s. done
+file                       format  type   num_seqs     sum_len  min_len  avg_len  max_len
+fastq/SRR14698462_1.fastq  FASTQ   DNA   1,000,000  50,374,653       10     50.4       51
+fastq/SRR14698462_2.fastq  FASTQ   DNA   1,000,000  34,473,213       10     34.5       35
+mkdir -p bam
+# Aligning sample: 17370_8H-rep1
+hisat2 \
+	--no-spliced-alignment \
+	-p 4 \
+	-x hisat2/R1_13939O \
+	-1 fastq/SRR14698443_1.fastq \
+	-2 fastq/SRR14698443_2.fastq | \
+	samtools sort \
+		-@ 4 \
+		-o bam/17370_8H-rep1.bam
+Read 1000000 spots for SRR14698463
+Written 1000000 spots for SRR14698463
+test -s fastq/SRR14698463_1.fastq
+test -s fastq/SRR14698463_2.fastq
+seqkit stats fastq/SRR14698463_1.fastq fastq/SRR14698463_2.fastq
+processed files:  0 / 2 [------] ETA: 0s
+[1A[Jprocessed files:  2 / 2 [======] ETA: 0s
+[1A[Jprocessed files:  2 / 2 [] ETA: 0s. done
+[1A[Jprocessed files:  2 / 2 [] ETA: 0s. done
+file                       format  type   num_seqs     sum_len  min_len  avg_len  max_len
+fastq/SRR14698463_1.fastq  FASTQ   DNA   1,000,000  50,256,048       10     50.3       51
+fastq/SRR14698463_2.fastq  FASTQ   DNA   1,000,000  34,454,913       10     34.5       35
+mkdir -p bam
+# Aligning sample: 17370_8H-rep2
+hisat2 \
+	--no-spliced-alignment \
+	-p 4 \
+	-x hisat2/R1_13939O \
+	-1 fastq/SRR14698444_1.fastq \
+	-2 fastq/SRR14698444_2.fastq | \
+	samtools sort \
+		-@ 4 \
+		-o bam/17370_8H-rep2.bam
+1000000 reads; of these:
+  1000000 (100.00%) were paired; of these:
+    251198 (25.12%) aligned concordantly 0 times
+    720439 (72.04%) aligned concordantly exactly 1 time
+    28363 (2.84%) aligned concordantly >1 times
+    ----
+    251198 pairs aligned concordantly 0 times; of these:
+      11986 (4.77%) aligned discordantly 1 time
+    ----
+    239212 pairs aligned 0 times concordantly or discordantly; of these:
+      478424 mates make up the pairs; of these:
+        377375 (78.88%) aligned 0 times
+        97009 (20.28%) aligned exactly 1 time
+        4040 (0.84%) aligned >1 times
+81.13% overall alignment rate
+[bam_sort_core] merging from 0 files and 4 in-memory blocks...
+1000000 reads; of these:
+  1000000 (100.00%) were paired; of these:
+    210582 (21.06%) aligned concordantly 0 times
+    761721 (76.17%) aligned concordantly exactly 1 time
+    27697 (2.77%) aligned concordantly >1 times
+    ----
+    210582 pairs aligned concordantly 0 times; of these:
+      14547 (6.91%) aligned discordantly 1 time
+    ----
+    196035 pairs aligned 0 times concordantly or discordantly; of these:
+      392070 mates make up the pairs; of these:
+        287569 (73.35%) aligned 0 times
+        100756 (25.70%) aligned exactly 1 time
+        3745 (0.96%) aligned >1 times
+85.62% overall alignment rate
+[bam_sort_core] merging from 0 files and 4 in-memory blocks...
+samtools quickcheck bam/17370_8H-rep1.bam
+samtools flagstat bam/17370_8H-rep1.bam
+2092753 + 0 in total (QC-passed reads + QC-failed reads)
+2000000 + 0 primary
+92753 + 0 secondary
+0 + 0 supplementary
+0 + 0 duplicates
+0 + 0 primary duplicates
+1715378 + 0 mapped (81.97% : N/A)
+1622625 + 0 primary mapped (81.13% : N/A)
+2000000 + 0 paired in sequencing
+1000000 + 0 read1
+1000000 + 0 read2
+1497604 + 0 properly paired (74.88% : N/A)
+1528578 + 0 with itself and mate mapped
+94047 + 0 singletons (4.70% : N/A)
+418 + 0 with mate mapped to a different chr
+391 + 0 with mate mapped to a different chr (mapQ>=5)
+mkdir -p bam
+# Aligning sample: 17370_8H-rep3
+hisat2 \
+	--no-spliced-alignment \
+	-p 4 \
+	-x hisat2/R1_13939O \
+	-1 fastq/SRR14698445_1.fastq \
+	-2 fastq/SRR14698445_2.fastq | \
+	samtools sort \
+		-@ 4 \
+		-o bam/17370_8H-rep3.bam
+samtools quickcheck bam/17370_8H-rep2.bam
+samtools flagstat bam/17370_8H-rep2.bam
+2095402 + 0 in total (QC-passed reads + QC-failed reads)
+2000000 + 0 primary
+95402 + 0 secondary
+0 + 0 supplementary
+0 + 0 duplicates
+0 + 0 primary duplicates
+1807833 + 0 mapped (86.28% : N/A)
+1712431 + 0 primary mapped (85.62% : N/A)
+2000000 + 0 paired in sequencing
+1000000 + 0 read1
+1000000 + 0 read2
+1578836 + 0 properly paired (78.94% : N/A)
+1617068 + 0 with itself and mate mapped
+95363 + 0 singletons (4.77% : N/A)
+746 + 0 with mate mapped to a different chr
+680 + 0 with mate mapped to a different chr (mapQ>=5)
+mkdir -p bam
+# Aligning sample: 17357_8H-rep1
+hisat2 \
+	--no-spliced-alignment \
+	-p 4 \
+	-x hisat2/R1_13939O \
+	-1 fastq/SRR14698461_1.fastq \
+	-2 fastq/SRR14698461_2.fastq | \
+	samtools sort \
+		-@ 4 \
+		-o bam/17357_8H-rep1.bam
+1000000 reads; of these:
+  1000000 (100.00%) were paired; of these:
+    192930 (19.29%) aligned concordantly 0 times
+    769906 (76.99%) aligned concordantly exactly 1 time
+    37164 (3.72%) aligned concordantly >1 times
+    ----
+    192930 pairs aligned concordantly 0 times; of these:
+      13012 (6.74%) aligned discordantly 1 time
+    ----
+    179918 pairs aligned 0 times concordantly or discordantly; of these:
+      359836 mates make up the pairs; of these:
+        257789 (71.64%) aligned 0 times
+        97205 (27.01%) aligned exactly 1 time
+        4842 (1.35%) aligned >1 times
+87.11% overall alignment rate
+[bam_sort_core] merging from 0 files and 4 in-memory blocks...
+1000000 reads; of these:
+  1000000 (100.00%) were paired; of these:
+    241487 (24.15%) aligned concordantly 0 times
+    733921 (73.39%) aligned concordantly exactly 1 time
+    24592 (2.46%) aligned concordantly >1 times
+    ----
+    241487 pairs aligned concordantly 0 times; of these:
+      1910 (0.79%) aligned discordantly 1 time
+    ----
+    239577 pairs aligned 0 times concordantly or discordantly; of these:
+      479154 mates make up the pairs; of these:
+        404237 (84.36%) aligned 0 times
+        71530 (14.93%) aligned exactly 1 time
+        3387 (0.71%) aligned >1 times
+79.79% overall alignment rate
+[bam_sort_core] merging from 0 files and 4 in-memory blocks...
+samtools quickcheck bam/17370_8H-rep3.bam
+samtools flagstat bam/17370_8H-rep3.bam
+samtools quickcheck bam/17357_8H-rep1.bam
+samtools flagstat bam/17357_8H-rep1.bam
+2123909 + 0 in total (QC-passed reads + QC-failed reads)
+2000000 + 0 primary
+123909 + 0 secondary
+0 + 0 supplementary
+0 + 0 duplicates
+0 + 0 primary duplicates
+1866120 + 0 mapped (87.86% : N/A)
+1742211 + 0 primary mapped (87.11% : N/A)
+2000000 + 0 paired in sequencing
+1000000 + 0 read1
+1000000 + 0 read2
+1614140 + 0 properly paired (80.71% : N/A)
+1648296 + 0 with itself and mate mapped
+93915 + 0 singletons (4.70% : N/A)
+880 + 0 with mate mapped to a different chr
+830 + 0 with mate mapped to a different chr (mapQ>=5)
+mkdir -p bam
+# Aligning sample: 17357_8H-rep2
+hisat2 \
+	--no-spliced-alignment \
+	-p 4 \
+	-x hisat2/R1_13939O \
+	-1 fastq/SRR14698462_1.fastq \
+	-2 fastq/SRR14698462_2.fastq | \
+	samtools sort \
+		-@ 4 \
+		-o bam/17357_8H-rep2.bam
+2083371 + 0 in total (QC-passed reads + QC-failed reads)
+2000000 + 0 primary
+83371 + 0 secondary
+0 + 0 supplementary
+0 + 0 duplicates
+0 + 0 primary duplicates
+1679134 + 0 mapped (80.60% : N/A)
+1595763 + 0 primary mapped (79.79% : N/A)
+2000000 + 0 paired in sequencing
+1000000 + 0 read1
+1000000 + 0 read2
+1517026 + 0 properly paired (75.85% : N/A)
+1522000 + 0 with itself and mate mapped
+73763 + 0 singletons (3.69% : N/A)
+302 + 0 with mate mapped to a different chr
+283 + 0 with mate mapped to a different chr (mapQ>=5)
+mkdir -p bam
+# Aligning sample: 17357_8H-rep3
+hisat2 \
+	--no-spliced-alignment \
+	-p 4 \
+	-x hisat2/R1_13939O \
+	-1 fastq/SRR14698463_1.fastq \
+	-2 fastq/SRR14698463_2.fastq | \
+	samtools sort \
+		-@ 4 \
+		-o bam/17357_8H-rep3.bam
+1000000 reads; of these:
+  1000000 (100.00%) were paired; of these:
+    206208 (20.62%) aligned concordantly 0 times
+    767009 (76.70%) aligned concordantly exactly 1 time
+    26783 (2.68%) aligned concordantly >1 times
+    ----
+    206208 pairs aligned concordantly 0 times; of these:
+      2942 (1.43%) aligned discordantly 1 time
+    ----
+    203266 pairs aligned 0 times concordantly or discordantly; of these:
+      406532 mates make up the pairs; of these:
+        327620 (80.59%) aligned 0 times
+        75076 (18.47%) aligned exactly 1 time
+        3836 (0.94%) aligned >1 times
+83.62% overall alignment rate
+[bam_sort_core] merging from 0 files and 4 in-memory blocks...
+1000000 reads; of these:
+  1000000 (100.00%) were paired; of these:
+    183995 (18.40%) aligned concordantly 0 times
+    778957 (77.90%) aligned concordantly exactly 1 time
+    37048 (3.70%) aligned concordantly >1 times
+    ----
+    183995 pairs aligned concordantly 0 times; of these:
+      4342 (2.36%) aligned discordantly 1 time
+    ----
+    179653 pairs aligned 0 times concordantly or discordantly; of these:
+      359306 mates make up the pairs; of these:
+        278362 (77.47%) aligned 0 times
+        75918 (21.13%) aligned exactly 1 time
+        5026 (1.40%) aligned >1 times
+86.08% overall alignment rate
+[bam_sort_core] merging from 0 files and 4 in-memory blocks...
+samtools quickcheck bam/17357_8H-rep2.bam
+samtools flagstat bam/17357_8H-rep2.bam
+2089302 + 0 in total (QC-passed reads + QC-failed reads)
+2000000 + 0 primary
+89302 + 0 secondary
+0 + 0 supplementary
+0 + 0 duplicates
+0 + 0 primary duplicates
+1761682 + 0 mapped (84.32% : N/A)
+1672380 + 0 primary mapped (83.62% : N/A)
+2000000 + 0 paired in sequencing
+1000000 + 0 read1
+1000000 + 0 read2
+1587584 + 0 properly paired (79.38% : N/A)
+1595582 + 0 with itself and mate mapped
+76798 + 0 singletons (3.84% : N/A)
+620 + 0 with mate mapped to a different chr
+602 + 0 with mate mapped to a different chr (mapQ>=5)
+samtools index \
+	-@ 4 \
+	bam/17370_8H-rep1.bam
+samtools quickcheck bam/17357_8H-rep3.bam
+samtools flagstat bam/17357_8H-rep3.bam
+samtools index \
+	-@ 4 \
+	bam/17370_8H-rep2.bam
+samtools index \
+	-@ 4 \
+	bam/17370_8H-rep3.bam
+2124826 + 0 in total (QC-passed reads + QC-failed reads)
+2000000 + 0 primary
+124826 + 0 secondary
+0 + 0 supplementary
+0 + 0 duplicates
+0 + 0 primary duplicates
+1846464 + 0 mapped (86.90% : N/A)
+1721638 + 0 primary mapped (86.08% : N/A)
+2000000 + 0 paired in sequencing
+1000000 + 0 read1
+1000000 + 0 read2
+1632010 + 0 properly paired (81.60% : N/A)
+1644074 + 0 with itself and mate mapped
+77564 + 0 singletons (3.88% : N/A)
+928 + 0 with mate mapped to a different chr
+892 + 0 with mate mapped to a different chr (mapQ>=5)
+samtools index \
+	-@ 4 \
+	bam/17357_8H-rep1.bam
+samtools index \
+	-@ 4 \
+	bam/17357_8H-rep2.bam
+samtools index \
+	-@ 4 \
+	bam/17357_8H-rep3.bam
+mkdir -p counts
+# Generating individual gene counts: 17370_8H-rep1
+featureCounts \
+	-T 4 \
+	-p \
+	--countReadPairs \
+	-s 1 \
+	-F SAF \
+	-a gff/R1_13939O.saf \
+	-o counts/17370_8H-rep1.counts.txt \
+	bam/17370_8H-rep1.bam
+
+        ==========     _____ _    _ ____  _____  ______          _____  
+        =====         / ____| |  | |  _ \|  __ \|  ____|   /\   |  __ \ 
+          =====      | (___ | |  | | |_) | |__) | |__     /  \  | |  | |
+            ====      \___ \| |  | |  _ <|  _  /|  __|   / /\ \ | |  | |
+              ====    ____) | |__| | |_) | | \ \| |____ / ____ \| |__| |
+        ==========   |_____/ \____/|____/|_|  \_\______/_/    \_\_____/
+	  v2.1.1
+
+//========================== featureCounts setting ===========================\\
+||                                                                            ||
+||             Input files : 1 BAM file                                       ||
+||                                                                            ||
+||                           17370_8H-rep1.bam                                ||
+||                                                                            ||
+||             Output file : 17370_8H-rep1.counts.txt                         ||
+||                 Summary : 17370_8H-rep1.counts.txt.summary                 ||
+||              Paired-end : yes                                              ||
+||        Count read pairs : yes                                              ||
+||              Annotation : R1_13939O.saf (SAF)                              ||
+||      Dir for temp files : counts                                           ||
+||                                                                            ||
+||                 Threads : 4                                                ||
+||                   Level : meta-feature level                               ||
+||      Multimapping reads : not counted                                      ||
+|| Multi-overlapping reads : not counted                                      ||
+||   Min overlapping bases : 1                                                ||
+||                                                                            ||
+\\============================================================================//
+
+//================================= Running ==================================\\
+||                                                                            ||
+|| Load annotation file R1_13939O.saf ...                                     ||
+||    Features : 3204                                                         ||
+||    Meta-features : 3204                                                    ||
+||    Chromosomes/contigs : 4                                                 ||
+||                                                                            ||
+|| Process BAM file 17370_8H-rep1.bam...                                      ||
+||    Strand specific : stranded                                              ||
+mkdir -p counts
+# Generating individual gene counts: 17370_8H-rep2
+featureCounts \
+	-T 4 \
+	-p \
+	--countReadPairs \
+	-s 1 \
+	-F SAF \
+	-a gff/R1_13939O.saf \
+	-o counts/17370_8H-rep2.counts.txt \
+	bam/17370_8H-rep2.bam
+
+        ==========     _____ _    _ ____  _____  ______          _____  
+        =====         / ____| |  | |  _ \|  __ \|  ____|   /\   |  __ \ 
+          =====      | (___ | |  | | |_) | |__) | |__     /  \  | |  | |
+            ====      \___ \| |  | |  _ <|  _  /|  __|   / /\ \ | |  | |
+              ====    ____) | |__| | |_) | | \ \| |____ / ____ \| |__| |
+        ==========   |_____/ \____/|____/|_|  \_\______/_/    \_\_____/
+	  v2.1.1
+
+//========================== featureCounts setting ===========================\\
+||                                                                            ||
+||             Input files : 1 BAM file                                       ||
+||                                                                            ||
+||                           17370_8H-rep2.bam                                ||
+||                                                                            ||
+||             Output file : 17370_8H-rep2.counts.txt                         ||
+||                 Summary : 17370_8H-rep2.counts.txt.summary                 ||
+||              Paired-end : yes                                              ||
+||        Count read pairs : yes                                              ||
+||              Annotation : R1_13939O.saf (SAF)                              ||
+||      Dir for temp files : counts                                           ||
+||                                                                            ||
+||                 Threads : 4                                                ||
+||                   Level : meta-feature level                               ||
+||      Multimapping reads : not counted                                      ||
+|| Multi-overlapping reads : not counted                                      ||
+||   Min overlapping bases : 1                                                ||
+||                                                                            ||
+\\============================================================================//
+
+//================================= Running ==================================\\
+||                                                                            ||
+|| Load annotation file R1_13939O.saf ...                                     ||
+||    Features : 3204                                                         ||
+||    Meta-features : 3204                                                    ||
+||    Chromosomes/contigs : 4                                                 ||
+||                                                                            ||
+|| Process BAM file 17370_8H-rep2.bam...                                      ||
+||    Strand specific : stranded                                              ||
+||    Paired-end reads are included.                                          ||
+||    Total alignments : 1049375                                              ||
+||    Successfully assigned alignments : 496517 (47.3%)                       ||
+||    Running time : 0.02 minutes                                             ||
+||                                                                            ||
+|| Write the final count table.                                               ||
+|| Write the read assignment summary.                                         ||
+||                                                                            ||
+|| Summary of counting results can be found in file "counts/17370_8H-rep1.co  ||
+|| unts.txt.summary"                                                          ||
+||                                                                            ||
+\\============================================================================//
+
+mkdir -p counts
+# Generating individual gene counts: 17370_8H-rep3
+featureCounts \
+	-T 4 \
+	-p \
+	--countReadPairs \
+	-s 1 \
+	-F SAF \
+	-a gff/R1_13939O.saf \
+	-o counts/17370_8H-rep3.counts.txt \
+	bam/17370_8H-rep3.bam
+
+        ==========     _____ _    _ ____  _____  ______          _____  
+        =====         / ____| |  | |  _ \|  __ \|  ____|   /\   |  __ \ 
+          =====      | (___ | |  | | |_) | |__) | |__     /  \  | |  | |
+            ====      \___ \| |  | |  _ <|  _  /|  __|   / /\ \ | |  | |
+              ====    ____) | |__| | |_) | | \ \| |____ / ____ \| |__| |
+        ==========   |_____/ \____/|____/|_|  \_\______/_/    \_\_____/
+	  v2.1.1
+
+//========================== featureCounts setting ===========================\\
+||                                                                            ||
+||             Input files : 1 BAM file                                       ||
+||                                                                            ||
+||                           17370_8H-rep3.bam                                ||
+||                                                                            ||
+||             Output file : 17370_8H-rep3.counts.txt                         ||
+||                 Summary : 17370_8H-rep3.counts.txt.summary                 ||
+||              Paired-end : yes                                              ||
+||        Count read pairs : yes                                              ||
+||              Annotation : R1_13939O.saf (SAF)                              ||
+||      Dir for temp files : counts                                           ||
+||                                                                            ||
+||                 Threads : 4                                                ||
+||                   Level : meta-feature level                               ||
+||      Multimapping reads : not counted                                      ||
+|| Multi-overlapping reads : not counted                                      ||
+||   Min overlapping bases : 1                                                ||
+||                                                                            ||
+\\============================================================================//
+
+//================================= Running ==================================\\
+||                                                                            ||
+|| Load annotation file R1_13939O.saf ...                                     ||
+||    Features : 3204                                                         ||
+||    Meta-features : 3204                                                    ||
+||    Chromosomes/contigs : 4                                                 ||
+||                                                                            ||
+|| Process BAM file 17370_8H-rep3.bam...                                      ||
+||    Strand specific : stranded                                              ||
+||    Paired-end reads are included.                                          ||
+||    Total alignments : 1050711                                              ||
+||    Successfully assigned alignments : 515064 (49.0%)                       ||
+||    Running time : 0.02 minutes                                             ||
+||                                                                            ||
+|| Write the final count table.                                               ||
+|| Write the read assignment summary.                                         ||
+||                                                                            ||
+|| Summary of counting results can be found in file "counts/17370_8H-rep2.co  ||
+|| unts.txt.summary"                                                          ||
+||                                                                            ||
+\\============================================================================//
+
+mkdir -p counts
+# Generating individual gene counts: 17357_8H-rep1
+featureCounts \
+	-T 4 \
+	-p \
+	--countReadPairs \
+	-s 1 \
+	-F SAF \
+	-a gff/R1_13939O.saf \
+	-o counts/17357_8H-rep1.counts.txt \
+	bam/17357_8H-rep1.bam
+
+        ==========     _____ _    _ ____  _____  ______          _____  
+        =====         / ____| |  | |  _ \|  __ \|  ____|   /\   |  __ \ 
+          =====      | (___ | |  | | |_) | |__) | |__     /  \  | |  | |
+            ====      \___ \| |  | |  _ <|  _  /|  __|   / /\ \ | |  | |
+              ====    ____) | |__| | |_) | | \ \| |____ / ____ \| |__| |
+        ==========   |_____/ \____/|____/|_|  \_\______/_/    \_\_____/
+	  v2.1.1
+
+//========================== featureCounts setting ===========================\\
+||                                                                            ||
+||             Input files : 1 BAM file                                       ||
+||                                                                            ||
+||                           17357_8H-rep1.bam                                ||
+||                                                                            ||
+||             Output file : 17357_8H-rep1.counts.txt                         ||
+||                 Summary : 17357_8H-rep1.counts.txt.summary                 ||
+||              Paired-end : yes                                              ||
+||        Count read pairs : yes                                              ||
+||              Annotation : R1_13939O.saf (SAF)                              ||
+||      Dir for temp files : counts                                           ||
+||                                                                            ||
+||                 Threads : 4                                                ||
+||                   Level : meta-feature level                               ||
+||      Multimapping reads : not counted                                      ||
+|| Multi-overlapping reads : not counted                                      ||
+||   Min overlapping bases : 1                                                ||
+||                                                                            ||
+\\============================================================================//
+
+//================================= Running ==================================\\
+||                                                                            ||
+|| Load annotation file R1_13939O.saf ...                                     ||
+||    Features : 3204                                                         ||
+||    Meta-features : 3204                                                    ||
+||    Chromosomes/contigs : 4                                                 ||
+||                                                                            ||
+|| Process BAM file 17357_8H-rep1.bam...                                      ||
+||    Strand specific : stranded                                              ||
+||    Paired-end reads are included.                                          ||
+||    Total alignments : 1044301                                              ||
+||    Successfully assigned alignments : 580338 (55.6%)                       ||
+||    Running time : 0.01 minutes                                             ||
+||                                                                            ||
+|| Write the final count table.                                               ||
+|| Write the read assignment summary.                                         ||
+||                                                                            ||
+|| Summary of counting results can be found in file "counts/17357_8H-rep1.co  ||
+|| unts.txt.summary"                                                          ||
+||                                                                            ||
+\\============================================================================//
+
+mkdir -p counts
+# Generating individual gene counts: 17357_8H-rep2
+featureCounts \
+	-T 4 \
+	-p \
+	--countReadPairs \
+	-s 1 \
+	-F SAF \
+	-a gff/R1_13939O.saf \
+	-o counts/17357_8H-rep2.counts.txt \
+	bam/17357_8H-rep2.bam
+
+        ==========     _____ _    _ ____  _____  ______          _____  
+        =====         / ____| |  | |  _ \|  __ \|  ____|   /\   |  __ \ 
+          =====      | (___ | |  | | |_) | |__) | |__     /  \  | |  | |
+            ====      \___ \| |  | |  _ <|  _  /|  __|   / /\ \ | |  | |
+              ====    ____) | |__| | |_) | | \ \| |____ / ____ \| |__| |
+        ==========   |_____/ \____/|____/|_|  \_\______/_/    \_\_____/
+	  v2.1.1
+
+//========================== featureCounts setting ===========================\\
+||                                                                            ||
+||             Input files : 1 BAM file                                       ||
+||                                                                            ||
+||                           17357_8H-rep2.bam                                ||
+||                                                                            ||
+||             Output file : 17357_8H-rep2.counts.txt                         ||
+||                 Summary : 17357_8H-rep2.counts.txt.summary                 ||
+||              Paired-end : yes                                              ||
+||        Count read pairs : yes                                              ||
+||              Annotation : R1_13939O.saf (SAF)                              ||
+||      Dir for temp files : counts                                           ||
+||                                                                            ||
+||                 Threads : 4                                                ||
+||                   Level : meta-feature level                               ||
+||      Multimapping reads : not counted                                      ||
+|| Multi-overlapping reads : not counted                                      ||
+||   Min overlapping bases : 1                                                ||
+||                                                                            ||
+\\============================================================================//
+
+//================================= Running ==================================\\
+||                                                                            ||
+|| Load annotation file R1_13939O.saf ...                                     ||
+||    Features : 3204                                                         ||
+||    Meta-features : 3204                                                    ||
+||    Chromosomes/contigs : 4                                                 ||
+||                                                                            ||
+|| Process BAM file 17357_8H-rep2.bam...                                      ||
+||    Strand specific : stranded                                              ||
+||    Paired-end reads are included.                                          ||
+||    Total alignments : 1065802                                              ||
+||    Successfully assigned alignments : 518589 (48.7%)                       ||
+||    Running time : 0.02 minutes                                             ||
+||                                                                            ||
+|| Write the final count table.                                               ||
+|| Write the read assignment summary.                                         ||
+||                                                                            ||
+|| Summary of counting results can be found in file "counts/17370_8H-rep3.co  ||
+|| unts.txt.summary"                                                          ||
+||                                                                            ||
+\\============================================================================//
+
+mkdir -p counts
+# Generating individual gene counts: 17357_8H-rep3
+featureCounts \
+	-T 4 \
+	-p \
+	--countReadPairs \
+	-s 1 \
+	-F SAF \
+	-a gff/R1_13939O.saf \
+	-o counts/17357_8H-rep3.counts.txt \
+	bam/17357_8H-rep3.bam
+
+        ==========     _____ _    _ ____  _____  ______          _____  
+        =====         / ____| |  | |  _ \|  __ \|  ____|   /\   |  __ \ 
+          =====      | (___ | |  | | |_) | |__) | |__     /  \  | |  | |
+            ====      \___ \| |  | |  _ <|  _  /|  __|   / /\ \ | |  | |
+              ====    ____) | |__| | |_) | | \ \| |____ / ____ \| |__| |
+        ==========   |_____/ \____/|____/|_|  \_\______/_/    \_\_____/
+	  v2.1.1
+
+//========================== featureCounts setting ===========================\\
+||                                                                            ||
+||             Input files : 1 BAM file                                       ||
+||                                                                            ||
+||                           17357_8H-rep3.bam                                ||
+||                                                                            ||
+||             Output file : 17357_8H-rep3.counts.txt                         ||
+||                 Summary : 17357_8H-rep3.counts.txt.summary                 ||
+||              Paired-end : yes                                              ||
+||        Count read pairs : yes                                              ||
+||              Annotation : R1_13939O.saf (SAF)                              ||
+||      Dir for temp files : counts                                           ||
+||                                                                            ||
+||                 Threads : 4                                                ||
+||                   Level : meta-feature level                               ||
+||      Multimapping reads : not counted                                      ||
+|| Multi-overlapping reads : not counted                                      ||
+||   Min overlapping bases : 1                                                ||
+||                                                                            ||
+\\============================================================================//
+
+//================================= Running ==================================\\
+||                                                                            ||
+|| Load annotation file R1_13939O.saf ...                                     ||
+||    Features : 3204                                                         ||
+||    Meta-features : 3204                                                    ||
+||    Chromosomes/contigs : 4                                                 ||
+||                                                                            ||
+|| Process BAM file 17357_8H-rep3.bam...                                      ||
+||    Strand specific : stranded                                              ||
+||    Paired-end reads are included.                                          ||
+||    Total alignments : 1047645                                              ||
+||    Successfully assigned alignments : 588598 (56.2%)                       ||
+||    Running time : 0.01 minutes                                             ||
+||                                                                            ||
+|| Write the final count table.                                               ||
+|| Write the read assignment summary.                                         ||
+||                                                                            ||
+|| Summary of counting results can be found in file "counts/17357_8H-rep2.co  ||
+|| unts.txt.summary"                                                          ||
+||                                                                            ||
+\\============================================================================//
+
+mkdir -p bw
+# Generating coverage for: 17370_8H-rep1
+bamCoverage \
+	--numberOfProcessors 4 \
+	--binSize 1 \
+	--bam bam/17370_8H-rep1.bam \
+	-o bw/17370_8H-rep1.bw
+||    Paired-end reads are included.                                          ||
+||    Total alignments : 1066419                                              ||
+||    Successfully assigned alignments : 607261 (56.9%)                       ||
+||    Running time : 0.01 minutes                                             ||
+||                                                                            ||
+|| Write the final count table.                                               ||
+|| Write the read assignment summary.                                         ||
+||                                                                            ||
+|| Summary of counting results can be found in file "counts/17357_8H-rep3.co  ||
+|| unts.txt.summary"                                                          ||
+||                                                                            ||
+\\============================================================================//
+
+mkdir -p bw
+# Generating coverage for: 17370_8H-rep2
+bamCoverage \
+	--numberOfProcessors 4 \
+	--binSize 1 \
+	--bam bam/17370_8H-rep2.bam \
+	-o bw/17370_8H-rep2.bw
+bamFilesList: ['bam/17370_8H-rep1.bam']
+binLength: 1
+numberOfSamples: None
+blackListFileName: None
+skipZeroOverZero: False
+bed_and_bin: False
+genomeChunkSize: None
+defaultFragmentLength: read length
+numberOfProcessors: 4
+verbose: False
+region: None
+bedFile: None
+minMappingQuality: None
+ignoreDuplicates: False
+chrsToSkip: []
+stepSize: 1
+center_read: False
+samFlag_include: None
+samFlag_exclude: None
+minFragmentLength: 0
+maxFragmentLength: 0
+zerosToNans: False
+smoothLength: None
+save_data: False
+out_file_for_raw_data: None
+maxPairedFragmentLength: 1000
+bamFilesList: ['bam/17370_8H-rep2.bam']
+binLength: 1
+numberOfSamples: None
+blackListFileName: None
+skipZeroOverZero: False
+bed_and_bin: False
+genomeChunkSize: None
+defaultFragmentLength: read length
+numberOfProcessors: 4
+verbose: False
+region: None
+bedFile: None
+minMappingQuality: None
+ignoreDuplicates: False
+chrsToSkip: []
+stepSize: 1
+center_read: False
+samFlag_include: None
+samFlag_exclude: None
+minFragmentLength: 0
+maxFragmentLength: 0
+zerosToNans: False
+smoothLength: None
+save_data: False
+out_file_for_raw_data: None
+maxPairedFragmentLength: 1000
+mkdir -p bw
+# Generating coverage for: 17370_8H-rep3
+bamCoverage \
+	--numberOfProcessors 4 \
+	--binSize 1 \
+	--bam bam/17370_8H-rep3.bam \
+	-o bw/17370_8H-rep3.bw
+bamFilesList: ['bam/17370_8H-rep3.bam']
+binLength: 1
+numberOfSamples: None
+blackListFileName: None
+skipZeroOverZero: False
+bed_and_bin: False
+genomeChunkSize: None
+defaultFragmentLength: read length
+numberOfProcessors: 4
+verbose: False
+region: None
+bedFile: None
+minMappingQuality: None
+ignoreDuplicates: False
+chrsToSkip: []
+stepSize: 1
+center_read: False
+samFlag_include: None
+samFlag_exclude: None
+minFragmentLength: 0
+maxFragmentLength: 0
+zerosToNans: False
+smoothLength: None
+save_data: False
+out_file_for_raw_data: None
+maxPairedFragmentLength: 1000
+mkdir -p bw
+# Generating coverage for: 17357_8H-rep1
+bamCoverage \
+	--numberOfProcessors 4 \
+	--binSize 1 \
+	--bam bam/17357_8H-rep1.bam \
+	-o bw/17357_8H-rep1.bw
+bamFilesList: ['bam/17357_8H-rep1.bam']
+binLength: 1
+numberOfSamples: None
+blackListFileName: None
+skipZeroOverZero: False
+bed_and_bin: False
+genomeChunkSize: None
+defaultFragmentLength: read length
+numberOfProcessors: 4
+verbose: False
+region: None
+bedFile: None
+minMappingQuality: None
+ignoreDuplicates: False
+chrsToSkip: []
+stepSize: 1
+center_read: False
+samFlag_include: None
+samFlag_exclude: None
+minFragmentLength: 0
+maxFragmentLength: 0
+zerosToNans: False
+smoothLength: None
+save_data: False
+out_file_for_raw_data: None
+maxPairedFragmentLength: 1000
+mkdir -p bw
+# Generating coverage for: 17357_8H-rep2
+bamCoverage \
+	--numberOfProcessors 4 \
+	--binSize 1 \
+	--bam bam/17357_8H-rep2.bam \
+	-o bw/17357_8H-rep2.bw
+bamFilesList: ['bam/17357_8H-rep2.bam']
+binLength: 1
+numberOfSamples: None
+blackListFileName: None
+skipZeroOverZero: False
+bed_and_bin: False
+genomeChunkSize: None
+defaultFragmentLength: read length
+numberOfProcessors: 4
+verbose: False
+region: None
+bedFile: None
+minMappingQuality: None
+ignoreDuplicates: False
+chrsToSkip: []
+stepSize: 1
+center_read: False
+samFlag_include: None
+samFlag_exclude: None
+minFragmentLength: 0
+maxFragmentLength: 0
+zerosToNans: False
+smoothLength: None
+save_data: False
+out_file_for_raw_data: None
+maxPairedFragmentLength: 1000
+mkdir -p bw
+# Generating coverage for: 17357_8H-rep3
+bamCoverage \
+	--numberOfProcessors 4 \
+	--binSize 1 \
+	--bam bam/17357_8H-rep3.bam \
+	-o bw/17357_8H-rep3.bw
+bamFilesList: ['bam/17357_8H-rep3.bam']
+binLength: 1
+numberOfSamples: None
+blackListFileName: None
+skipZeroOverZero: False
+bed_and_bin: False
+genomeChunkSize: None
+defaultFragmentLength: read length
+numberOfProcessors: 4
+verbose: False
+region: None
+bedFile: None
+minMappingQuality: None
+ignoreDuplicates: False
+chrsToSkip: []
+stepSize: 1
+center_read: False
+samFlag_include: None
+samFlag_exclude: None
+minFragmentLength: 0
+maxFragmentLength: 0
+zerosToNans: False
+smoothLength: None
+save_data: False
+out_file_for_raw_data: None
+maxPairedFragmentLength: 1000
+rm bam/17370_8H-rep2.bam.bai bam/17370_8H-rep3.bam.bai bam/17357_8H-rep2.bam.bai bam/17357_8H-rep1.bam.bai bam/17357_8H-rep3.bam.bai
+make[1]: Leaving directory '/home/user/Documents/bioinfo/assign-17-enrichment'
+make matrix
+make[1]: Entering directory '/home/user/Documents/bioinfo/assign-17-enrichment'
+mkdir -p counts
+# Generating combined gene count matrix
+test "6" -eq "6"
+featureCounts \
+	-T 4 \
+	-p \
+	--countReadPairs \
+	-s 1 \
+	-F SAF \
+	-a gff/R1_13939O.saf \
+	-o counts/featureCounts.txt \
+	bam/17370_8H-rep1.bam bam/17370_8H-rep2.bam bam/17370_8H-rep3.bam bam/17357_8H-rep1.bam bam/17357_8H-rep2.bam bam/17357_8H-rep3.bam
+
+        ==========     _____ _    _ ____  _____  ______          _____  
+        =====         / ____| |  | |  _ \|  __ \|  ____|   /\   |  __ \ 
+          =====      | (___ | |  | | |_) | |__) | |__     /  \  | |  | |
+            ====      \___ \| |  | |  _ <|  _  /|  __|   / /\ \ | |  | |
+              ====    ____) | |__| | |_) | | \ \| |____ / ____ \| |__| |
+        ==========   |_____/ \____/|____/|_|  \_\______/_/    \_\_____/
+	  v2.1.1
+
+//========================== featureCounts setting ===========================\\
+||                                                                            ||
+||             Input files : 6 BAM files                                      ||
+||                                                                            ||
+||                           17370_8H-rep1.bam                                ||
+||                           17370_8H-rep2.bam                                ||
+||                           17370_8H-rep3.bam                                ||
+||                           17357_8H-rep1.bam                                ||
+||                           17357_8H-rep2.bam                                ||
+||                           17357_8H-rep3.bam                                ||
+||                                                                            ||
+||             Output file : featureCounts.txt                                ||
+||                 Summary : featureCounts.txt.summary                        ||
+||              Paired-end : yes                                              ||
+||        Count read pairs : yes                                              ||
+||              Annotation : R1_13939O.saf (SAF)                              ||
+||      Dir for temp files : counts                                           ||
+||                                                                            ||
+||                 Threads : 4                                                ||
+||                   Level : meta-feature level                               ||
+||      Multimapping reads : not counted                                      ||
+|| Multi-overlapping reads : not counted                                      ||
+||   Min overlapping bases : 1                                                ||
+||                                                                            ||
+\\============================================================================//
+
+//================================= Running ==================================\\
+||                                                                            ||
+|| Load annotation file R1_13939O.saf ...                                     ||
+||    Features : 3204                                                         ||
+||    Meta-features : 3204                                                    ||
+||    Chromosomes/contigs : 4                                                 ||
+||                                                                            ||
+|| Process BAM file 17370_8H-rep1.bam...                                      ||
+||    Strand specific : stranded                                              ||
+||    Paired-end reads are included.                                          ||
+||    Total alignments : 1049375                                              ||
+||    Successfully assigned alignments : 496517 (47.3%)                       ||
+||    Running time : 0.01 minutes                                             ||
+||                                                                            ||
+|| Process BAM file 17370_8H-rep2.bam...                                      ||
+||    Strand specific : stranded                                              ||
+||    Paired-end reads are included.                                          ||
+||    Total alignments : 1050711                                              ||
+||    Successfully assigned alignments : 515064 (49.0%)                       ||
+||    Running time : 0.01 minutes                                             ||
+||                                                                            ||
+|| Process BAM file 17370_8H-rep3.bam...                                      ||
+||    Strand specific : stranded                                              ||
+||    Paired-end reads are included.                                          ||
+||    Total alignments : 1065802                                              ||
+||    Successfully assigned alignments : 518589 (48.7%)                       ||
+||    Running time : 0.01 minutes                                             ||
+||                                                                            ||
+|| Process BAM file 17357_8H-rep1.bam...                                      ||
+||    Strand specific : stranded                                              ||
+||    Paired-end reads are included.                                          ||
+||    Total alignments : 1044301                                              ||
+||    Successfully assigned alignments : 580338 (55.6%)                       ||
+||    Running time : 0.01 minutes                                             ||
+||                                                                            ||
+|| Process BAM file 17357_8H-rep2.bam...                                      ||
+||    Strand specific : stranded                                              ||
+||    Paired-end reads are included.                                          ||
+||    Total alignments : 1047645                                              ||
+||    Successfully assigned alignments : 588598 (56.2%)                       ||
+||    Running time : 0.02 minutes                                             ||
+||                                                                            ||
+|| Process BAM file 17357_8H-rep3.bam...                                      ||
+||    Strand specific : stranded                                              ||
+||    Paired-end reads are included.                                          ||
+||    Total alignments : 1066419                                              ||
+||    Successfully assigned alignments : 607261 (56.9%)                       ||
+||    Running time : 0.01 minutes                                             ||
+||                                                                            ||
+|| Write the final count table.                                               ||
+|| Write the read assignment summary.                                         ||
+||                                                                            ||
+|| Summary of counting results can be found in file "counts/featureCounts.tx  ||
+|| t.summary"                                                                 ||
+||                                                                            ||
+\\============================================================================//
+
+test -s counts/featureCounts.txt
+mkdir -p annotation/
+# Downloading supplementary RefSeq annotation
+curl -fL --retry 3 \
+	"https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=nuccore&id=NZ_CP068791.1,NZ_CP068792.1,NZ_CP068793.1,NZ_CP068794.1&rettype=gbwithparts&retmode=text" \
+	-o annotation/radiodurans_refseq.gb
+  % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current
+                                 Dload  Upload  Total   Spent   Left   Speed
+  0      0   0      0   0      0      0      0                              0100 290.1k   0 290.1k   0      0 228.2k      0           00:01         287.9k100 852.6k   0 852.6k   0      0 374.0k      0           00:02         423.0k100  1.47M   0  1.47M   0      0 461.6k      0           00:03         502.0k100  2.10M   0  2.10M   0      0 503.2k      0           00:04         536.2k100  2.62M   0  2.62M   0      0 508.9k      0           00:05         535.6k100  3.24M   0  3.24M   0      0 527.3k      0           00:06         602.9k100  6.92M   0  6.92M   0      0 970.7k      0           00:07          1.21M100  8.05M   0  8.05M   0      0  1.00M      0           00:07          1.21M100  8.05M   0  8.05M   0      0  1.00M      0           00:07          1.21M100  8.05M   0  8.05M   0      0  1.00M      0           00:07          1.21M
+test "$(grep -c '^LOCUS' annotation/radiodurans_refseq.gb)" -eq 4
+test "$(grep -c '^//$' annotation/radiodurans_refseq.gb)" -eq 4
+grep '^LOCUS' annotation/radiodurans_refseq.gb
+LOCUS       NZ_CP068791          2644251 bp    DNA     circular CON 06-OCT-2026
+LOCUS       NZ_CP068792           412138 bp    DNA     circular CON 06-OCT-2026
+LOCUS       NZ_CP068793           177322 bp    DNA     circular CON 06-OCT-2026
+LOCUS       NZ_CP068794            45508 bp    DNA     circular CON 06-OCT-2026
+# Converting supplementary RefSeq annotation
+genbank_to \
+	-g annotation/radiodurans_refseq.gb \
+	--gff3 annotation/radiodurans_refseq.gff3
+grep -q 'old_locus_tag=' annotation/radiodurans_refseq.gff3
+grep -q 'gene=' annotation/radiodurans_refseq.gff3
+test -s annotation/radiodurans_refseq.gff3
+mkdir -p results
+# Annotating original gene counts
+Rscript src/annotate_counts.r
+# Loading gene counts from: counts/featureCounts.txt 
+# Extracting gene identifiers and sample counts
+# Genes loaded: 3204 
+# Samples loaded: 6 
+# Sample names: 17370_8H-rep1, 17370_8H-rep2, 17370_8H-rep3, 17357_8H-rep1, 17357_8H-rep2, 17357_8H-rep3 
+# Loading original genome annotation from: gff/R1_13939O.gff3 
+# Annotation records loaded: 6369 
+# Extracting locus tags, gene names and products
+# Building original gene annotation lookup
+# Unique annotated loci: 3204 
+# Matching original annotations using locus tags
+# Loading RefSeq annotation from: annotation/radiodurans_refseq.gff3 
+# RefSeq annotation records loaded: 61106 
+# Building RefSeq gene name lookup
+# Matching RefSeq gene names using old locus tags
+# RefSeq locus tags matched: 3141 
+# Ambiguous RefSeq mappings skipped: 0 
+# Gene names added from RefSeq: 620 
+# Validating the annotated count matrix
+# Validation successful
+# All original genes and counts preserved
+# Saving annotated gene counts to: results/annotated_gene_counts.csv 
+
+========================================
+ Radiodurans Gene Annotation Summary
+========================================
+
+Total genes:            3204 
+Total samples:          6 
+Total columns:          9 
+
+Annotation Coverage
+----------------------------------------
+Matched locus tags:     3204 
+Unmatched locus tags:   0 
+RefSeq loci matched:    3141 
+Ambiguous RefSeq loci:  0 
+Names added by RefSeq:  620 
+Genes with names:       620 
+Genes without names:    2584 
+Genes with products:    3157 
+Genes without products: 47 
+Locus tag coverage:     100 %
+Gene name coverage:     19.35 %
+Product coverage:       98.53 %
+
+Data Integrity
+----------------------------------------
+Gene identifiers preserved: PASSED
+Gene row order preserved:   PASSED
+Original counts preserved:  PASSED
+Count matrix validation:    PASSED
+
+Output saved to: results/annotated_gene_counts.csv 
+
+test -s results/annotated_gene_counts.csv
+
+# Combined featureCounts matrix:
+-rw-rw-r-- 1 user user 185K Dec 14 01:30 counts/featureCounts.txt
+
+# Annotated master count matrix:
+-rw-rw-r-- 1 user user 190K Dec 14 01:30 results/annotated_gene_counts.csv
+"gene_id","gene_name","product","17370_8H-rep1","17370_8H-rep2","17370_8H-rep3","17357_8H-rep1","17357_8H-rep2","17357_8H-rep3"
+"DRO_0001","dnaN","DNA polymerase III subunit beta",182,203,222,217,218,171
+"DRO_0002","dnaA","chromosomal replication initiation protein DnaA",138,129,128,446,467,439
+"DRO_0003","ddrC","DdrC",1092,1146,1071,15,17,10
+"DRO_0004",NA,"DNA mismatch repair protein MutT",21,28,16,28,21,38
+make[1]: Leaving directory '/home/user/Documents/bioinfo/assign-17-enrichment'
+# Batch RNA-Seq processing complete
+make analysis
+make[1]: Entering directory '/home/user/Documents/bioinfo/assign-17-enrichment'
+mkdir -p data
+# Preparing statistical analysis inputs
+Rscript -e "$PREPARE_DE_R" \
+	results/annotated_gene_counts.csv \
+	data/design.csv \
+	data/counts_matrix.csv \
+	17357_8H \
+	17370_8H
+# Loading annotated gene counts: results/annotated_gene_counts.csv 
+# Genes: 3204 
+# Samples: 6 
+# Reference group: Control
+# Comparison group: Treatment
+# Statistical inputs prepared successfully
+          sample     group  sample_alias
+4 X17357_8H.rep1   Control 17357_8H-rep1
+5 X17357_8H.rep2   Control 17357_8H-rep2
+6 X17357_8H.rep3   Control 17357_8H-rep3
+1 X17370_8H.rep1 Treatment 17370_8H-rep1
+2 X17370_8H.rep2 Treatment 17370_8H-rep2
+3 X17370_8H.rep3 Treatment 17370_8H-rep3
+test -s data/design.csv
+test -s data/counts_matrix.csv
+mkdir -p results
+# Running edgeR differential expression analysis
+Rscript src/edger.r \
+	-c data/counts_matrix.csv \
+	-d data/design.csv \
+	-o results/edger.csv.tmp
+#
+# Differential expression with edgeR
+#
+# https://bioconductor.org/packages/release/bioc/html/edgeR.html
+# Pass the -h flag to get help on parameters
+# Loading design from: data/design.csv 
+# Reference group: Control 
+# Comparison group: Treatment 
+# Group Control has 3 samples
+# Group Treatment has 3 samples
+# Loading counts from: data/counts_matrix.csv 
+# Input: 3204 genes
+# Filtering low-count genes
+# Removed: 980 genes
+# Method: qlf 
+# Fitting edgeR on 2224 genes
+# Contrast: Treatment vs Control 
+# Fitted: 2224 genes
+# Uncorrected P-values < 0.05: 1265 (56.9%)
+# Significant FDR < 0.05: 1108 (49.8%)
+# Saving results to: results/edger.csv.tmp 
+Rscript -e "$ADD_PRODUCTS_R" \
+	results/edger.csv.tmp \
+	results/annotated_gene_counts.csv \
+	results/edger.csv
+# Saved annotated DE results: results/edger.csv 
+rm -f results/edger.csv.tmp
+test -s results/edger.csv
+mkdir -p results
+# Running DESeq2 differential expression analysis
+Rscript src/deseq2.r \
+	-c data/counts_matrix.csv \
+	-d data/design.csv \
+	-o results/deseq2.csv.tmp
+# Running DESeq2 
+# Design: data/design.csv 
+# Counts: data/counts_matrix.csv 
+# Sample column: sample 
+# Factor column: group 
+# Group Control has 3 samples.
+# Group Treatment has 3 samples.
+# Initializing  DESeq2 tibble dplyr tools ... done
+converting counts to integer mode
+estimating size factors
+estimating dispersions
+gene-wise dispersion estimates
+mean-dispersion relationship
+final dispersion estimates
+fitting model and testing
+# Input: 3204 rows
+# Removed: 82 rows
+# Fitted: 3122 rows
+# Significant PVal: 1089 ( 34.9 %)
+# Significant FDRs: 828 ( 26.5 %)
+# Results: results/deseq2.csv.tmp 
+Rscript -e "$ADD_PRODUCTS_R" \
+	results/deseq2.csv.tmp \
+	results/annotated_gene_counts.csv \
+	results/deseq2.csv
+# Saved annotated DE results: results/deseq2.csv 
+rm -f results/deseq2.csv.tmp
+test -s results/deseq2.csv
+mkdir -p results
+# Evaluating differential expression methods
+Rscript src/evaluate_de.r
+# Loading gene counts from: data/counts_matrix.csv 
+# Loading edgeR results from: results/edger.csv 
+# Using fold change column: log2FC 
+# Loading DESeq2 results from: results/deseq2.csv 
+# Using fold change column: log2FoldChange 
+# Comparing significant gene sets
+# Calculating Jaccard index
+# Calculating Pearson correlation
+# Evaluating method selection criteria
+
+========================================
+ Differential Expression Evaluation
+========================================
+
+Total genes:           3204 
+FDR threshold:         0.05 
+
+Significant Genes
+----------------------------------------
+edgeR:                        1108
+DESeq2:                        828
+Common to both:                794
+Unique to edgeR:               314
+Unique to DESeq2:               34
+
+Agreement Metrics
+----------------------------------------
+Jaccard index:               0.695
+Pearson correlation:         1.000
+Genes correlated:             2224
+
+Selection Criteria
+----------------------------------------
+Minimum Jaccard:       0.8 
+Minimum Pearson:       0.9 
+Strong agreement:      FALSE 
+
+Recommendation
+----------------------------------------
+Recommended method:    Undetermined 
+Recommended matrix:    NA 
+Reason: Agreement thresholds not satisfied. Further investigation recommended. 
+
+Interpretation
+----------------------------------------
+Jaccard measures agreement between significant gene sets.
+Pearson measures agreement between log2 fold changes.
+Higher values indicate stronger agreement.
+Agreement does not establish statistical accuracy.
+
+========================================
+# Results saved to: results/de_evaluation.csv 
+test -s results/de_evaluation.csv
+
+Differential Expression Evaluation
+========================================
+"Total_Genes","FDR_Threshold","edgeR_Significant","DESeq2_Significant","Common_Genes","edgeR_Unique","DESeq2_Unique","Jaccard","Pearson","Correlated_Genes","Jaccard_Threshold","Pearson_Threshold","Recommended_Method","Recommended_File","Reason"
+3204,0.05,1108,828,794,314,34,0.695,1,2224,0.8,0.9,"Undetermined",NA,"Agreement thresholds not satisfied. Further investigation recommended."
+
+mkdir -p results
+# Generating baseline PCA
+Rscript src/pca.r \
+	-d data/design.csv \
+	-c data/counts_matrix.csv \
+	-o results/pca_baseline.png
+#
+# PCA of samples in the gene count matrix
+#
+# https://bioconductor.org/packages/release/bioc/html/DESeq2.html
+# Pass the -h flag to get help on parameters
+# Loading design from: data/design.csv 
+# Coloring points by: group 
+# Loading gene counts from: data/counts_matrix.csv 
+# Filtering genes below 10 counts in the smallest group
+# Smallest group has 3 samples
+# Genes retained: 2263 of 3204 
+# Applying variance stabilizing transformation
+-- note: fitType='parametric', but the dispersion trend was not well captured by the
+   function: y = a/x + b, and a local regression fit was automatically substituted.
+   specify fitType='local' or 'mean' to avoid this message next time.
+# Saving PCA plot to: results/pca_baseline.png 
+using ntop=500 top features by variance
+test -s results/pca_baseline.png
+mkdir -p results
+# Generating edgeR DE PCA
+Rscript -e "$PREPARE_PCA_R" \
+	data/counts_matrix.csv \
+	results/edger.csv \
+	results/pca_edger_de.png.tmp.csv
+# PCA input prepared using original raw counts
+# Genes fitted by DE method: 2224 
+Rscript src/pca.r \
+	-d data/design.csv \
+	-c results/pca_edger_de.png.tmp.csv \
+	-f 0.05 \
+	-o results/pca_edger_de.png
+#
+# PCA of samples in the gene count matrix
+#
+# https://bioconductor.org/packages/release/bioc/html/DESeq2.html
+# Pass the -h flag to get help on parameters
+# Loading design from: data/design.csv 
+# Coloring points by: group 
+# Loading gene counts from: results/pca_edger_de.png.tmp.csv 
+# Genes with FDR < 0.05 : 1108 of 2224 
+# Filtering genes below 10 counts in the smallest group
+# Smallest group has 3 samples
+# Genes retained: 1108 of 1108 
+# Applying variance stabilizing transformation
+-- note: fitType='parametric', but the dispersion trend was not well captured by the
+   function: y = a/x + b, and a local regression fit was automatically substituted.
+   specify fitType='local' or 'mean' to avoid this message next time.
+# Saving PCA plot to: results/pca_edger_de.png 
+using ntop=500 top features by variance
+# FDR column found: 1108 rows included
+rm -f results/pca_edger_de.png.tmp.csv
+test -s results/pca_edger_de.png
+mkdir -p results
+# Generating DESeq2 DE PCA
+Rscript -e "$PREPARE_PCA_R" \
+	data/counts_matrix.csv \
+	results/deseq2.csv \
+	results/pca_deseq2_de.png.tmp.csv
+# PCA input prepared using original raw counts
+# Genes fitted by DE method: 3122 
+Rscript src/pca.r \
+	-d data/design.csv \
+	-c results/pca_deseq2_de.png.tmp.csv \
+	-f 0.05 \
+	-o results/pca_deseq2_de.png
+#
+# PCA of samples in the gene count matrix
+#
+# https://bioconductor.org/packages/release/bioc/html/DESeq2.html
+# Pass the -h flag to get help on parameters
+# Loading design from: data/design.csv 
+# Coloring points by: group 
+# Loading gene counts from: results/pca_deseq2_de.png.tmp.csv 
+# Genes with FDR < 0.05 : 828 of 3122 
+# Filtering genes below 10 counts in the smallest group
+# Smallest group has 3 samples
+# Genes retained: 799 of 828 
+# Applying variance stabilizing transformation
+# Fewer than 1000 genes; using varianceStabilizingTransformation
+# Saving PCA plot to: results/pca_deseq2_de.png 
+using ntop=500 top features by variance
+# FDR column found: 799 rows included
+rm -f results/pca_deseq2_de.png.tmp.csv
+test -s results/pca_deseq2_de.png
+mkdir -p results
+# Generating edgeR non-DE PCA
+Rscript -e "$PREPARE_PCA_R" \
+	data/counts_matrix.csv \
+	results/edger.csv \
+	results/pca_edger_nonde.png.tmp.csv
+# PCA input prepared using original raw counts
+# Genes fitted by DE method: 2224 
+Rscript src/pca.r \
+	-d data/design.csv \
+	-c results/pca_edger_nonde.png.tmp.csv \
+	-f 0.05 \
+	--invert \
+	-o results/pca_edger_nonde.png
+#
+# PCA of samples in the gene count matrix
+#
+# https://bioconductor.org/packages/release/bioc/html/DESeq2.html
+# Pass the -h flag to get help on parameters
+# Loading design from: data/design.csv 
+# Coloring points by: group 
+# Loading gene counts from: results/pca_edger_nonde.png.tmp.csv 
+# Genes not passing FDR < 0.05 : 1116 of 2224 
+# Filtering genes below 10 counts in the smallest group
+# Smallest group has 3 samples
+# Genes retained: 1116 of 1116 
+# Applying variance stabilizing transformation
+# Saving PCA plot to: results/pca_edger_nonde.png 
+using ntop=500 top features by variance
+# FDR column found: 1116 rows included
+rm -f results/pca_edger_nonde.png.tmp.csv
+test -s results/pca_edger_nonde.png
+mkdir -p results
+# Generating DESeq2 non-DE PCA
+Rscript -e "$PREPARE_PCA_R" \
+	data/counts_matrix.csv \
+	results/deseq2.csv \
+	results/pca_deseq2_nonde.png.tmp.csv
+# PCA input prepared using original raw counts
+# Genes fitted by DE method: 3122 
+Rscript src/pca.r \
+	-d data/design.csv \
+	-c results/pca_deseq2_nonde.png.tmp.csv \
+	-f 0.05 \
+	--invert \
+	-o results/pca_deseq2_nonde.png
+#
+# PCA of samples in the gene count matrix
+#
+# https://bioconductor.org/packages/release/bioc/html/DESeq2.html
+# Pass the -h flag to get help on parameters
+# Loading design from: data/design.csv 
+# Coloring points by: group 
+# Loading gene counts from: results/pca_deseq2_nonde.png.tmp.csv 
+# Genes not passing FDR < 0.05 : 2294 of 3122 
+# Filtering genes below 10 counts in the smallest group
+# Smallest group has 3 samples
+# Genes retained: 1464 of 2294 
+# Applying variance stabilizing transformation
+# Saving PCA plot to: results/pca_deseq2_nonde.png 
+using ntop=500 top features by variance
+# FDR column found: 1464 rows included
+rm -f results/pca_deseq2_nonde.png.tmp.csv
+test -s results/pca_deseq2_nonde.png
+
+PCA Analysis Complete
+========================================
+-rw-rw-r-- 1 user user  98K Dec 14 01:30 results/pca_baseline.png
+-rw-rw-r-- 1 user user  99K Dec 14 01:31 results/pca_deseq2_de.png
+-rw-rw-r-- 1 user user 102K Dec 14 01:31 results/pca_deseq2_nonde.png
+-rw-rw-r-- 1 user user 102K Dec 14 01:31 results/pca_edger_de.png
+-rw-rw-r-- 1 user user 101K Dec 14 01:31 results/pca_edger_nonde.png
+
+mkdir -p results
+# Generating differentially expressed gene heatmap
+# Selected method: edger
+Rscript src/heatmap.r \
+	-d data/design.csv \
+	-c results/edger.csv \
+	-f 0.05 \
+	-o results/heatmap_edger_de.png
+#
+# Heatmap of samples in the gene count matrix
+#
+# https://bioconductor.org/packages/ComplexHeatmap
+# Pass the -h flag to get help on parameters
+# Loading design from: data/design.csv 
+# Annotating columns by: group 
+# Loading gene counts from: results/edger.csv 
+# Genes with FDR <= 0.05 : 1108 of 2224 
+# Scaling each gene to a z-score, capped at 2 
+# Genes drawn: 1108 of 1108 
+# Saving heatmap to: results/heatmap_edger_de.png 
+# Row labels shown: 27 of 1108 
+'magick' package is suggested to install to give better rasterization.
+
+Set `ht_opt$message = FALSE` to turn off this message.
+# FDR column found: 1108 rows included
+test -s results/heatmap_edger_de.png
+
+Heatmap Analysis Complete
+========================================
+-rw-rw-r-- 1 user user 115K Dec 14 01:31 results/heatmap_edger_de.png
+
+mkdir -p results
+# Running signed p-value GSEA
+# Using edgeR differential expression results
+Rscript src/enrichment.r
+# Loading GO associations: go/DEIRA-uniprot.gaf.gz 
+# Mapping gene identifiers
+# Direct GO associations: 2587 
+# Expanding GO hierarchy
+# Expanded GO associations: 25266 
+# Unique GO terms: 1594 
+'select()' returned 1:1 mapping between keys and columns
+# Loading edgeR results: results/edger.csv 
+# Ranking genes by signed -log10(PValue)
+# Ranked genes: 2224 
+# GO-matched genes: 988 
+# GO annotation coverage: 44.42 %
+# Maximum rank score: 13.43759 
+# Minimum rank score: -8.992252 
+# Duplicate ranking values: 48 
+# Percentage of duplicates: 2.16 %
+# Running clusterProfiler GSEA
+Warning message:
+In preparePathwaysAndStats(pathways, stats, minSize, maxSize, gseaParam,  :
+  There are ties in the preranked stats (2.16% of the list).
+The order of those tied genes will be arbitrary, which may produce unexpected results.
+# Saving enrichment results: results/enrichment_gsea_signed.csv 
+
+========================================
+ GSEA SIGNED RANKING RESULTS
+========================================
+# GO terms returned: 494 
+# Significant GO terms: 0 
+# Significant positive enrichment: 0 
+# Significant negative enrichment: 0 
+
+# Top 10 positively enriched GO terms
+         ID                         Description setSize      NES      pvalue
+ GO:0006950                  response to stress      71 1.597129 0.003778646
+ GO:0006974                 DNA damage response      46 1.641290 0.004117630
+ GO:0009628        response to abiotic stimulus      15 1.648097 0.014402556
+ GO:0033554         cellular response to stress      61 1.512683 0.014540087
+ GO:0006281                          DNA repair      42 1.563136 0.015792937
+ GO:0015698           inorganic anion transport       9 1.532809 0.021631417
+ GO:0019538           protein metabolic process     168 1.353561 0.026709402
+ GO:0051716       cellular response to stimulus     115 1.353073 0.029017857
+ GO:0050896                response to stimulus     143 1.302017 0.038588754
+ GO:0000271 polysaccharide biosynthetic process       9 1.477290 0.043618740
+  p.adjust
+ 0.6949266
+ 0.6949266
+ 0.6949266
+ 0.6949266
+ 0.6949266
+ 0.6949266
+ 0.6949266
+ 0.6949266
+ 0.6949266
+ 0.6949266
+
+# Top 10 negatively enriched GO terms
+         ID                                     Description setSize       NES
+ GO:0008033                                 tRNA processing      31 -1.433352
+ GO:0006541                     glutamine metabolic process      10 -1.576185
+ GO:0006285         base-excision repair, AP site formation       5 -1.464857
+ GO:0042546                            cell wall biogenesis      19 -1.377448
+ GO:0006720                    isoprenoid metabolic process      11 -1.410796
+ GO:0008299                 isoprenoid biosynthetic process      11 -1.410796
+ GO:0044038    cell wall macromolecule biosynthetic process      18 -1.416006
+ GO:0006547                   L-histidine metabolic process      11 -1.501998
+ GO:0052803 imidazole-containing compound metabolic process      11 -1.501998
+ GO:0006023                aminoglycan biosynthetic process      16 -1.375509
+     pvalue  p.adjust
+ 0.03210105 0.6949266
+ 0.04998018 0.6949266
+ 0.05827506 0.6949266
+ 0.08437500 0.6949266
+ 0.08933718 0.6949266
+ 0.08933718 0.6949266
+ 0.08950617 0.6949266
+ 0.09143772 0.6949266
+ 0.09143772 0.6949266
+ 0.11144578 0.7784891
+
+# Results saved to: results/enrichment_gsea_signed.csv 
+# Functional enrichment analysis complete
+test -s results/enrichment_gsea_signed.csv
+
+Functional Enrichment Complete
+========================================
+-rw-rw-r-- 1 user user 126K Dec 14 01:31 results/enrichment_gsea_signed.csv
+
+mkdir -p results
+# Generating directional GSEA enrichment dot plot
+Rscript src/enrichment_plot.r
+# Loading GSEA results: results/enrichment_gsea_signed.csv 
+# GO terms available: 494 
+# Significant GO terms: 0 
+# Selecting leading GO terms
+# Generating directional enrichment dot plot
+# Saving PDF: results/enrichment_gsea.pdf 
+# Saving PNG: results/enrichment_gsea.png 
+# Positive GO terms plotted: 10 
+# Negative GO terms plotted: 10 
+# Visualization complete
+test -s results/enrichment_gsea.pdf
+test -s results/enrichment_gsea.png
+
+Enrichment Visualization Complete
+========================================
+-rw-rw-r-- 1 user user 7.9K Dec 14 01:31 results/enrichment_gsea.pdf
+-rw-rw-r-- 1 user user 447K Dec 14 01:31 results/enrichment_gsea.png
+
+
+========================================
+Statistical Analysis Complete
+========================================
+
+Master counts:    results/annotated_gene_counts.csv
+edgeR results:    results/edger.csv
+DESeq2 results:   results/deseq2.csv
+DE evaluation:    results/de_evaluation.csv
+Selected method:  edger
+Heatmap:          results/heatmap_edger_de.png
+GSEA results:     results/enrichment_gsea_signed.csv
+GSEA plot:        results/enrichment_gsea.png
+GSEA PDF:         results/enrichment_gsea.pdf
+
+total 3.7M
+-rw-rw-r-- 1 user user 190K Dec 14 01:30 annotated_gene_counts.csv
+-rw-rw-r-- 1 user user  387 Dec 14 01:30 de_evaluation.csv
+-rw-rw-r-- 1 user user 380K Dec 14 01:30 deseq2.csv
+-rw-rw-r-- 1 user user 268K Dec 14 01:30 edger.csv
+-rw-rw-r-- 1 user user 124K Dec  8 19:13 enrichment_gsea.csv
+-rw-rw-r-- 1 user user 7.9K Dec 14 01:31 enrichment_gsea.pdf
+-rw-rw-r-- 1 user user 447K Dec 14 01:31 enrichment_gsea.png
+-rw-rw-r-- 1 user user 658K Dec  9 08:35 enrichment_gsea_annotated.png
+-rw-rw-r-- 1 user user 126K Dec 14 01:31 enrichment_gsea_signed.csv
+-rw-rw-r-- 1 user user 106K Dec  8 19:09 enrichment_ora_down.csv
+-rw-rw-r-- 1 user user 114K Dec  8 19:09 enrichment_ora_up.csv
+-rw-rw-r-- 1 user user  49K Dec  8 19:21 enrichment_topgo_down.csv
+-rw-rw-r-- 1 user user  51K Dec  8 19:21 enrichment_topgo_up.csv
+-rw-rw-r-- 1 user user 115K Dec 14 01:31 heatmap_edger_de.png
+-rw-rw-r-- 1 user user 613K Dec  8 16:57 heatmap_edger_de_annotated.png
+-rw-rw-r-- 1 user user  98K Dec 14 01:30 pca_baseline.png
+-rw-rw-r-- 1 user user  99K Dec 14 01:31 pca_deseq2_de.png
+-rw-rw-r-- 1 user user 102K Dec 14 01:31 pca_deseq2_nonde.png
+-rw-rw-r-- 1 user user 102K Dec 14 01:31 pca_edger_de.png
+-rw-rw-r-- 1 user user 101K Dec 14 01:31 pca_edger_nonde.png
+
+make[1]: Leaving directory '/home/user/Documents/bioinfo/assign-17-enrichment'
+
+========================================
+Radiodurans RNA-Seq Workflow Complete
+========================================
+
